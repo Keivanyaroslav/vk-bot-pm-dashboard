@@ -1,12 +1,13 @@
 """Точка входа VK-бота. Запуск: python -m bot.
 
 Настраивает логирование, создаёт экземпляр Bot из vkbottle, регистрирует
-обработчики команд и запускает bot.run_forever().
+обработчики команд и запускает бота в асинхронном цикле.
 
 SSL-проверка отключена (SingleAiohttpClient + TCPConnector(verify_ssl=False))
 для корректной работы за корпоративными прокси / с самоподписанными сертификатами.
 """
 
+import asyncio
 import logging
 
 import aiohttp
@@ -27,8 +28,8 @@ def setup_logging() -> None:
     )
 
 
-def main() -> None:
-    """Создаёт бота, регистрирует хендлеры и запускает bot.run_forever()."""
+async def main() -> None:
+    """Создаёт бота, регистрирует хендлеры и запускает polling внутри event loop."""
 
     setup_logging()
     if not VK_TOKEN:
@@ -49,8 +50,8 @@ def main() -> None:
     register(bot)
 
     logger.info("VK-бот запущен. Ожидание событий...")
-    bot.run_forever()
+    await bot.run_polling()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
