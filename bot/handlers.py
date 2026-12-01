@@ -154,7 +154,8 @@ async def cmd_dashboard(message: Message) -> None:
             f"{STATUS_LABELS['in_progress']}: {counts['in_progress']}\n"
             f"{STATUS_LABELS['review']}: {counts['review']}\n"
             f"{STATUS_LABELS['done']}: {counts['done']}\n"
-            f"⏱ Средний Lead Time: {avg_lt} дн."
+            f"⏱ Средний Lead Time: {avg_lt} дн.\n"
+            f"📦 WIP: {wip}"
         )
         await message.answer(text)
     except Exception as exc:  # noqa: BLE001
