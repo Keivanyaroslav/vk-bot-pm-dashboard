@@ -2,9 +2,15 @@
 
 Настраивает логирование, создаёт экземпляр Bot из vkbottle, регистрирует
 обработчики команд и запускает bot.run_forever().
+
+SSL-проверка отключена (SingleAiohttpClient + TCPConnector(verify_ssl=False))
+для корректной работы за корпоративными прокси / с самоподписанными сертификатами.
 """
 
 import logging
+
+import aiohttp
+from aiohttp import TCPConnector
 
 from bot.config import VK_TOKEN
 from bot.handlers import register
@@ -30,8 +36,16 @@ def main() -> None:
         return
 
     from vkbottle import Bot
+    from vkbottle.api import API
+    from vkbottle.http.aiohttp import SingleAiohttpClient
 
-    bot = Bot(token=VK_TOKEN)
+    # Отключаем проверку SSL (graceful для корпоративных прокси / самоподписанных сертификатов)
+    connector = TCPConnector(verify_ssl=False)
+    session = aiohttp.ClientSession(connector=connector)
+    http_client = SingleAiohttpClient(session=session)
+
+    api = API(token=VK_TOKEN, http_client=http_client)
+    bot = Bot(api=api)
     register(bot)
 
     logger.info("VK-бот запущен. Ожидание событий...")
