@@ -53,25 +53,3 @@ def get_requests_by_author(author_id: int) -> list[dict[str, Any]]:
 
     requests = load_requests()
     return [req for req in requests if req.get("author_id") == author_id]
-
-
-def update_request_assignee(request_id: str, assignee_id: int) -> bool:
-    """Назначает исполнителя (assignee) на заявку по id.
-
-    Возвращает True, если заявка найдена и обновлена, иначе False.
-    """
-
-    requests = load_requests()
-    for req in requests:
-        if req.get("id") == request_id:
-            req["assignee"] = assignee_id
-            save_requests(requests)
-            return True
-    return False
-
-
-def get_requests_by_assignee(assignee_id: int) -> list[dict[str, Any]]:
-    """Возвращает список заявок, назначенных на пользователя (по assignee)."""
-
-    requests = load_requests()
-    return [req for req in requests if req.get("assignee") == assignee_id]

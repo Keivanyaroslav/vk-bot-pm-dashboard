@@ -11,24 +11,17 @@ from typing import Any
 from vkbottle import Bot
 from vkbottle.bot import Message
 
-from bot.config import DEVELOPER_IDS, DEVELOPERS
+from bot.config import DEVELOPER_IDS
 
 # Ссылка на экземпляр бота (устанавливается в register()), нужен для state_dispenser
 _bot: Bot | None = None
-from bot.keyboard import (
-    get_assignee_keyboard,
-    issue_type_keyboard,
-    main_keyboard,
-    priority_keyboard,
-)
+from bot.keyboard import issue_type_keyboard, main_keyboard, priority_keyboard
 from bot.states import RequestStates
 from bot.storage import (
     add_request,
     get_requests_by_author,
-    get_requests_by_assignee,
     load_requests,
     save_requests,
-    update_request_assignee,
     update_request_status,
 )
 from dashboard.metrics import (
@@ -147,109 +140,6 @@ async def cmd_status(message: Message) -> None:
         await message.answer("Произошла ошибка при обновлении статуса заявки.")
 
 
-async def cmd_assign(message: Message) -> None:
-    """Назначить исполнителя на заявку (только для разработчиков).
-
-    Использование:
-      /assign <id> <vk_id> — назначить напрямую по vk_id
-      /assign <id>         — выбрать исполнителя из списка кнопок
-    """
-
-    user_id = _user_id(message)
-    logger.info("Команда /assign от пользователя %s", user_id)
-    try:
-        if not _is_developer(user_id):
-            await message.answer(
-                "Эта команда доступна только разработчикам (DEVELOPER_IDS)."
-            )
-            return
-
-        parts = (message.text or "").split()
-        if len(parts) == 2:
-            # Только id заявки — предлагаем выбрать исполнителя из списка
-            _, request_id = parts
-            if _bot is None:
-                await message.answer("Ошибка внутреннего состояния бота.")
-                return
-            await _bot.state_dispenser.set(
-                message.peer_id,
-                RequestStates.WAITING_ASSIGNEE,
-                request_id=request_id,
-            )
-            await message.answer(
-                f"Выберите исполнителя для заявки {request_id}:",
-                keyboard=get_assignee_keyboard(DEVELOPERS),
-            )
-            return
-
-        if len(parts) != 3:
-            await message.answer(
-                "Использование: /assign <id> <vk_id>\n"
-                "Или: /assign <id> — для выбора исполнителя из списка."
-            )
-            return
-
-        _, request_id, assignee_id_str = parts
-        try:
-            assignee_id = int(assignee_id_str)
-        except ValueError:
-            await message.answer(f"Некорректный vk_id: {assignee_id_str}")
-            return
-
-        if update_request_assignee(request_id, assignee_id):
-            dev_name = DEVELOPERS.get(str(assignee_id), f"id={assignee_id}")
-            await message.answer(
-                f"Исполнитель заявки {request_id} назначен: {dev_name} (id={assignee_id})."
-            )
-        else:
-            await message.answer(f"Заявка с id {request_id} не найдена.")
-    except Exception as exc:  # noqa: BLE001
-        logger.error("Ошибка в /assign: %s", exc)
-        await message.answer("Произошла ошибка при назначении исполнителя.")
-
-
-async def _process_assignee(message: Message) -> None:
-    """FSM-шаг: выбран исполнитель из списка кнопок."""
-
-    if _bot is None:
-        await message.answer("Ошибка внутреннего состояния бота.")
-        return
-
-    selected_name = (message.text or "").strip()
-    # Ищем vk_id по имени разработчика
-    assignee_id_str = None
-    for vid, name in DEVELOPERS.items():
-        if name == selected_name:
-            assignee_id_str = vid
-            break
-
-    if assignee_id_str is None:
-        await message.answer(
-            "Пожалуйста, выберите исполнителя из списка кнопок."
-        )
-        return
-
-    # Получаем id заявки из состояния FSM
-    state = await _bot.state_dispenser.get(message.peer_id)
-    payload = state.payload or {}
-    request_id = payload.get("request_id")
-    if not request_id:
-        await message.answer("Не найден id заявки в состоянии. Попробуйте /assign снова.")
-        await _bot.state_dispenser.delete(message.peer_id)
-        return
-
-    assignee_id = int(assignee_id_str)
-    if update_request_assignee(request_id, assignee_id):
-        await _bot.state_dispenser.delete(message.peer_id)
-        await message.answer(
-            f"Исполнитель заявки {request_id} назначен: {selected_name} (id={assignee_id}).",
-            keyboard=main_keyboard(),
-        )
-    else:
-        await message.answer(f"Заявка с id {request_id} не найдена.")
-        await _bot.state_dispenser.delete(message.peer_id)
-
-
 async def cmd_dashboard(message: Message) -> None:
     """Текстовая сводка по метрикам из data/requests.json и data/dev_metrics.csv."""
 
@@ -267,9 +157,6 @@ async def cmd_dashboard(message: Message) -> None:
         csv_avg_ct = csv_average_cycle_time(df)
         csv_commits = csv_total_commits(df)
 
-        # Заявки с назначенным исполнителем
-        assigned_count = sum(1 for req in requests if req.get("assignee") is not None)
-
         text = (
             "📊 Дашборд запросов\n"
             f"Всего: {total}\n"
@@ -277,7 +164,6 @@ async def cmd_dashboard(message: Message) -> None:
             f"{STATUS_LABELS['in_progress']}: {counts['in_progress']}\n"
             f"{STATUS_LABELS['review']}: {counts['review']}\n"
             f"{STATUS_LABELS['done']}: {counts['done']}\n"
-            f"👤 Назначено исполнителей: {assigned_count}\n"
             f"⏱ Средний Lead Time (заявки): {avg_lt} дн.\n"
             f"📦 WIP: {wip}\n"
             f"⏱ Средний Lead Time (CSV): {csv_avg_lt} дн.\n"
@@ -354,9 +240,7 @@ async def cmd_my(message: Message) -> None:
             req_type = req.get("type", "—")
             status = req.get("status", "new")
             status_ru = STATUS_LABELS_RU.get(status, status)
-            assignee = req.get("assignee")
-            assignee_str = f", исполнитель=id={assignee}" if assignee else ", исполнитель не назначен"
-            lines.append(f"• id={req_id}, тип={req_type}, статус={status_ru}{assignee_str}")
+            lines.append(f"• id={req_id}, тип={req_type}, статус={status_ru}")
         await message.answer("\n".join(lines))
     except Exception as exc:  # noqa: BLE001
         logger.error("Ошибка в /my: %s", exc)
@@ -446,7 +330,6 @@ async def _process_priority(message: Message) -> None:
         "description": description,
         "priority": text,
         "status": "new",
-        "assignee": None,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
     add_request(request)
@@ -475,7 +358,6 @@ def register(bot: Bot) -> None:
     bot.on.message(CommandRule("start"))(cmd_start)
     bot.on.message(CommandRule("new"))(cmd_new)
     bot.on.message(CommandRule("status"))(cmd_status)
-    bot.on.message(CommandRule("assign"))(cmd_assign)
     bot.on.message(CommandRule("dashboard"))(cmd_dashboard)
     bot.on.message(CommandRule("link"))(cmd_link)
     bot.on.message(CommandRule("my"))(cmd_my)
@@ -485,10 +367,9 @@ def register(bot: Bot) -> None:
     bot.on.message(text="Мои запросы")(cmd_my)
     bot.on.message(text="Дашборд")(cmd_dashboard)
 
-    # FSM-шаги создания запроса и назначения исполнителя
+    # FSM-шаги создания запроса
     bot.on.message(StateRule(RequestStates.WAITING_ISSUE_TYPE))(_process_issue_type)
     bot.on.message(StateRule(RequestStates.WAITING_DESCRIPTION))(_process_description)
     bot.on.message(StateRule(RequestStates.WAITING_PRIORITY))(_process_priority)
-    bot.on.message(StateRule(RequestStates.WAITING_ASSIGNEE))(_process_assignee)
 
     logger.info("Все обработчики команд и FSM зарегистрированы.")
