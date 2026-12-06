@@ -339,7 +339,7 @@ def register(bot: Bot) -> None:
     global _bot
     _bot = bot
 
-    from vkbottle.dispatch.rules.base import CommandRule, StateRule, Text
+    from vkbottle.dispatch.rules.base import CommandRule, StateRule
 
     # Команды
     bot.on.message(CommandRule("start"))(cmd_start)
@@ -350,9 +350,9 @@ def register(bot: Bot) -> None:
     bot.on.message(CommandRule("my"))(cmd_my)
 
     # Текстовые кнопки главной клавиатуры (дублируют команды /new, /my, /dashboard)
-    bot.on.message(Text("Создать запрос"))(cmd_new)
-    bot.on.message(Text("Мои запросы"))(cmd_my)
-    bot.on.message(Text("Дашборд"))(cmd_dashboard)
+    bot.on.message(text="Создать запрос")(cmd_new)
+    bot.on.message(text="Мои запросы")(cmd_my)
+    bot.on.message(text="Дашборд")(cmd_dashboard)
 
     # FSM-шаги создания запроса
     bot.on.message(StateRule(RequestStates.WAITING_ISSUE_TYPE))(_process_issue_type)
