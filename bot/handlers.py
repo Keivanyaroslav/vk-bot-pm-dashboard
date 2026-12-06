@@ -20,8 +20,10 @@ from bot.states import RequestStates
 from bot.storage import (
     add_request,
     get_requests_by_author,
+    get_requests_by_assignee,
     load_requests,
     save_requests,
+    update_request_assignee,
     update_request_status,
 )
 from dashboard.metrics import (
@@ -140,6 +142,41 @@ async def cmd_status(message: Message) -> None:
         await message.answer("Произошла ошибка при обновлении статуса заявки.")
 
 
+async def cmd_assign(message: Message) -> None:
+    """Назначить исполнителя на заявку (только для разработчиков)."""
+
+    user_id = _user_id(message)
+    logger.info("Команда /assign от пользователя %s", user_id)
+    try:
+        if not _is_developer(user_id):
+            await message.answer(
+                "Эта команда доступна только разработчикам (DEVELOPER_IDS)."
+            )
+            return
+
+        parts = (message.text or "").split()
+        if len(parts) != 3:
+            await message.answer("Использование: /assign <id> <vk_id>")
+            return
+
+        _, request_id, assignee_id_str = parts
+        try:
+            assignee_id = int(assignee_id_str)
+        except ValueError:
+            await message.answer(f"Некорректный vk_id: {assignee_id_str}")
+            return
+
+        if update_request_assignee(request_id, assignee_id):
+            await message.answer(
+                f"Исполнитель заявки {request_id} назначен: id={assignee_id}."
+            )
+        else:
+            await message.answer(f"Заявка с id {request_id} не найдена.")
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Ошибка в /assign: %s", exc)
+        await message.answer("Произошла ошибка при назначении исполнителя.")
+
+
 async def cmd_dashboard(message: Message) -> None:
     """Текстовая сводка по метрикам из data/requests.json и data/dev_metrics.csv."""
 
@@ -157,6 +194,9 @@ async def cmd_dashboard(message: Message) -> None:
         csv_avg_ct = csv_average_cycle_time(df)
         csv_commits = csv_total_commits(df)
 
+        # Заявки с назначенным исполнителем
+        assigned_count = sum(1 for req in requests if req.get("assignee") is not None)
+
         text = (
             "📊 Дашборд запросов\n"
             f"Всего: {total}\n"
@@ -164,6 +204,7 @@ async def cmd_dashboard(message: Message) -> None:
             f"{STATUS_LABELS['in_progress']}: {counts['in_progress']}\n"
             f"{STATUS_LABELS['review']}: {counts['review']}\n"
             f"{STATUS_LABELS['done']}: {counts['done']}\n"
+            f"👤 Назначено исполнителей: {assigned_count}\n"
             f"⏱ Средний Lead Time (заявки): {avg_lt} дн.\n"
             f"📦 WIP: {wip}\n"
             f"⏱ Средний Lead Time (CSV): {csv_avg_lt} дн.\n"
@@ -240,7 +281,9 @@ async def cmd_my(message: Message) -> None:
             req_type = req.get("type", "—")
             status = req.get("status", "new")
             status_ru = STATUS_LABELS_RU.get(status, status)
-            lines.append(f"• id={req_id}, тип={req_type}, статус={status_ru}")
+            assignee = req.get("assignee")
+            assignee_str = f", исполнитель=id={assignee}" if assignee else ", исполнитель не назначен"
+            lines.append(f"• id={req_id}, тип={req_type}, статус={status_ru}{assignee_str}")
         await message.answer("\n".join(lines))
     except Exception as exc:  # noqa: BLE001
         logger.error("Ошибка в /my: %s", exc)
@@ -330,6 +373,7 @@ async def _process_priority(message: Message) -> None:
         "description": description,
         "priority": text,
         "status": "new",
+        "assignee": None,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
     add_request(request)
@@ -358,6 +402,7 @@ def register(bot: Bot) -> None:
     bot.on.message(CommandRule("start"))(cmd_start)
     bot.on.message(CommandRule("new"))(cmd_new)
     bot.on.message(CommandRule("status"))(cmd_status)
+    bot.on.message(CommandRule("assign"))(cmd_assign)
     bot.on.message(CommandRule("dashboard"))(cmd_dashboard)
     bot.on.message(CommandRule("link"))(cmd_link)
     bot.on.message(CommandRule("my"))(cmd_my)
