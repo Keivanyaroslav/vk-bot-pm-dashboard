@@ -28,6 +28,10 @@ from dashboard.metrics import (
     STATUS_LABELS,
     average_lead_time,
     count_by_status,
+    csv_average_cycle_time,
+    csv_average_lead_time,
+    csv_total_commits,
+    load_dev_metrics,
     total_count,
     wip_count,
 )
@@ -137,7 +141,7 @@ async def cmd_status(message: Message) -> None:
 
 
 async def cmd_dashboard(message: Message) -> None:
-    """Текстовая сводка по метрикам из data/requests.json."""
+    """Текстовая сводка по метрикам из data/requests.json и data/dev_metrics.csv."""
 
     logger.info("Команда /dashboard от пользователя %s", _user_id(message))
     try:
@@ -147,6 +151,12 @@ async def cmd_dashboard(message: Message) -> None:
         avg_lt = average_lead_time(requests)
         wip = wip_count(requests)
 
+        # Метрики из dev_metrics.csv (общий источник данных с веб-дашбордом)
+        df = load_dev_metrics()
+        csv_avg_lt = csv_average_lead_time(df)
+        csv_avg_ct = csv_average_cycle_time(df)
+        csv_commits = csv_total_commits(df)
+
         text = (
             "📊 Дашборд запросов\n"
             f"Всего: {total}\n"
@@ -154,8 +164,11 @@ async def cmd_dashboard(message: Message) -> None:
             f"{STATUS_LABELS['in_progress']}: {counts['in_progress']}\n"
             f"{STATUS_LABELS['review']}: {counts['review']}\n"
             f"{STATUS_LABELS['done']}: {counts['done']}\n"
-            f"⏱ Средний Lead Time: {avg_lt} дн.\n"
-            f"📦 WIP: {wip}"
+            f"⏱ Средний Lead Time (заявки): {avg_lt} дн.\n"
+            f"📦 WIP: {wip}\n"
+            f"⏱ Средний Lead Time (CSV): {csv_avg_lt} дн.\n"
+            f"⏱ Средний Cycle Time (CSV): {csv_avg_ct} дн.\n"
+            f"💼 Всего коммитов (CSV): {csv_commits}"
         )
         await message.answer(text)
     except Exception as exc:  # noqa: BLE001
