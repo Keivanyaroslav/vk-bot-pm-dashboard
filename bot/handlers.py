@@ -11,11 +11,16 @@ from typing import Any
 from vkbottle import Bot
 from vkbottle.bot import Message
 
-from bot.config import DEVELOPER_IDS
+from bot.config import DEVELOPER_IDS, DEVELOPERS
 
 # Ссылка на экземпляр бота (устанавливается в register()), нужен для state_dispenser
 _bot: Bot | None = None
-from bot.keyboard import issue_type_keyboard, main_keyboard, priority_keyboard
+from bot.keyboard import (
+    get_assignee_keyboard,
+    issue_type_keyboard,
+    main_keyboard,
+    priority_keyboard,
+)
 from bot.states import RequestStates
 from bot.storage import (
     add_request,
@@ -143,7 +148,12 @@ async def cmd_status(message: Message) -> None:
 
 
 async def cmd_assign(message: Message) -> None:
-    """Назначить исполнителя на заявку (только для разработчиков)."""
+    """Назначить исполнителя на заявку (только для разработчиков).
+
+    Использование:
+      /assign <id> <vk_id> — назначить напрямую по vk_id
+      /assign <id>         — выбрать исполнителя из списка кнопок
+    """
 
     user_id = _user_id(message)
     logger.info("Команда /assign от пользователя %s", user_id)
@@ -155,8 +165,28 @@ async def cmd_assign(message: Message) -> None:
             return
 
         parts = (message.text or "").split()
+        if len(parts) == 2:
+            # Только id заявки — предлагаем выбрать исполнителя из списка
+            _, request_id = parts
+            if _bot is None:
+                await message.answer("Ошибка внутреннего состояния бота.")
+                return
+            await _bot.state_dispenser.set(
+                message.peer_id,
+                RequestStates.WAITING_ASSIGNEE,
+                request_id=request_id,
+            )
+            await message.answer(
+                f"Выберите исполнителя для заявки {request_id}:",
+                keyboard=get_assignee_keyboard(DEVELOPERS),
+            )
+            return
+
         if len(parts) != 3:
-            await message.answer("Использование: /assign <id> <vk_id>")
+            await message.answer(
+                "Использование: /assign <id> <vk_id>\n"
+                "Или: /assign <id> — для выбора исполнителя из списка."
+            )
             return
 
         _, request_id, assignee_id_str = parts
@@ -167,14 +197,57 @@ async def cmd_assign(message: Message) -> None:
             return
 
         if update_request_assignee(request_id, assignee_id):
+            dev_name = DEVELOPERS.get(str(assignee_id), f"id={assignee_id}")
             await message.answer(
-                f"Исполнитель заявки {request_id} назначен: id={assignee_id}."
+                f"Исполнитель заявки {request_id} назначен: {dev_name} (id={assignee_id})."
             )
         else:
             await message.answer(f"Заявка с id {request_id} не найдена.")
     except Exception as exc:  # noqa: BLE001
         logger.error("Ошибка в /assign: %s", exc)
         await message.answer("Произошла ошибка при назначении исполнителя.")
+
+
+async def _process_assignee(message: Message) -> None:
+    """FSM-шаг: выбран исполнитель из списка кнопок."""
+
+    if _bot is None:
+        await message.answer("Ошибка внутреннего состояния бота.")
+        return
+
+    selected_name = (message.text or "").strip()
+    # Ищем vk_id по имени разработчика
+    assignee_id_str = None
+    for vid, name in DEVELOPERS.items():
+        if name == selected_name:
+            assignee_id_str = vid
+            break
+
+    if assignee_id_str is None:
+        await message.answer(
+            "Пожалуйста, выберите исполнителя из списка кнопок."
+        )
+        return
+
+    # Получаем id заявки из состояния FSM
+    state = await _bot.state_dispenser.get(message.peer_id)
+    payload = state.payload or {}
+    request_id = payload.get("request_id")
+    if not request_id:
+        await message.answer("Не найден id заявки в состоянии. Попробуйте /assign снова.")
+        await _bot.state_dispenser.delete(message.peer_id)
+        return
+
+    assignee_id = int(assignee_id_str)
+    if update_request_assignee(request_id, assignee_id):
+        await _bot.state_dispenser.delete(message.peer_id)
+        await message.answer(
+            f"Исполнитель заявки {request_id} назначен: {selected_name} (id={assignee_id}).",
+            keyboard=main_keyboard(),
+        )
+    else:
+        await message.answer(f"Заявка с id {request_id} не найдена.")
+        await _bot.state_dispenser.delete(message.peer_id)
 
 
 async def cmd_dashboard(message: Message) -> None:
@@ -412,9 +485,10 @@ def register(bot: Bot) -> None:
     bot.on.message(text="Мои запросы")(cmd_my)
     bot.on.message(text="Дашборд")(cmd_dashboard)
 
-    # FSM-шаги создания запроса
+    # FSM-шаги создания запроса и назначения исполнителя
     bot.on.message(StateRule(RequestStates.WAITING_ISSUE_TYPE))(_process_issue_type)
     bot.on.message(StateRule(RequestStates.WAITING_DESCRIPTION))(_process_description)
     bot.on.message(StateRule(RequestStates.WAITING_PRIORITY))(_process_priority)
+    bot.on.message(StateRule(RequestStates.WAITING_ASSIGNEE))(_process_assignee)
 
     logger.info("Все обработчики команд и FSM зарегистрированы.")

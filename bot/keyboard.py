@@ -35,3 +35,15 @@ def priority_keyboard() -> Keyboard:
     keyboard.add(Text("Высокий"), color=KeyboardButtonColor.PRIMARY)
     keyboard.add(Text("Критический"), color=KeyboardButtonColor.NEGATIVE)
     return keyboard
+
+
+def get_assignee_keyboard(developers: dict[str, str]) -> Keyboard:
+    """Клавиатура выбора исполнителя из списка разработчиков."""
+
+    keyboard = Keyboard(one_time=True, inline=False)
+    names = list(developers.values())
+    for i, name in enumerate(names):
+        keyboard.add(Text(name), color=KeyboardButtonColor.PRIMARY)
+        if i % 2 == 1:
+            keyboard.row()
+    return keyboard
