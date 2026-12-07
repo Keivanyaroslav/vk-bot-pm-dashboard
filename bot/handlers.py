@@ -28,9 +28,11 @@ from dashboard.metrics import (
     STATUS_LABELS,
     average_lead_time,
     count_by_status,
-    csv_average_cycle_time,
     csv_average_lead_time,
+    csv_average_story_points,
+    csv_total_bugs,
     csv_total_commits,
+    csv_total_tasks,
     load_dev_metrics,
     total_count,
     wip_count,
@@ -154,7 +156,9 @@ async def cmd_dashboard(message: Message) -> None:
         # Метрики из dev_metrics.csv (общий источник данных с веб-дашбордом)
         df = load_dev_metrics()
         csv_avg_lt = csv_average_lead_time(df)
-        csv_avg_ct = csv_average_cycle_time(df)
+        csv_avg_sp = csv_average_story_points(df)
+        csv_total_tasks_cnt = csv_total_tasks(df)
+        csv_total_bugs_cnt = csv_total_bugs(df)
         csv_commits = csv_total_commits(df)
 
         text = (
@@ -167,7 +171,9 @@ async def cmd_dashboard(message: Message) -> None:
             f"⏱ Средний Lead Time (заявки): {avg_lt} дн.\n"
             f"📦 WIP: {wip}\n"
             f"⏱ Средний Lead Time (CSV): {csv_avg_lt} дн.\n"
-            f"⏱ Средний Cycle Time (CSV): {csv_avg_ct} дн.\n"
+            f"📦 Всего задач (CSV): {csv_total_tasks_cnt}\n"
+            f"🐞 Исправлено багов (CSV): {csv_total_bugs_cnt}\n"
+            f"📊 Средний Story Points (CSV): {csv_avg_sp}\n"
             f"💼 Всего коммитов (CSV): {csv_commits}"
         )
         await message.answer(text)
