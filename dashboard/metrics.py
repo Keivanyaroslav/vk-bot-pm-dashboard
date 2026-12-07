@@ -102,21 +102,21 @@ def csv_total_tasks(df: pd.DataFrame | None = None) -> int:
     return len(df)
 
 
-def csv_total_bugs(df: pd.DataFrame | None = None) -> int:
-    """Возвращает общее количество исправленных багов (bugs_fixed) из dev_metrics.csv."""
+def csv_count_bugs(df: pd.DataFrame | None = None) -> int:
+    """Возвращает количество строк с issue_type == 'Bug' из dev_metrics.csv."""
 
     if df is None:
         df = load_dev_metrics()
-    if df.empty or "bugs_fixed" not in df.columns:
+    if df.empty or "issue_type" not in df.columns:
         return 0
-    return int(df["bugs_fixed"].sum())
+    return int((df["issue_type"] == "Bug").sum())
 
 
-def csv_average_story_points(df: pd.DataFrame | None = None) -> float:
-    """Возвращает среднее значение story_points из dev_metrics.csv."""
+def csv_total_story_points(df: pd.DataFrame | None = None) -> int:
+    """Возвращает сумму story_points из dev_metrics.csv."""
 
     if df is None:
         df = load_dev_metrics()
     if df.empty or "story_points" not in df.columns:
-        return 0.0
-    return round(float(df["story_points"].mean()), 1)
+        return 0
+    return int(df["story_points"].sum())
