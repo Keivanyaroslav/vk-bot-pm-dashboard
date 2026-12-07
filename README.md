@@ -64,5 +64,5 @@ vk-bot-pm-dashboard/
 ```
 
 ## Ссылки и контакты
-- Профиль GitHub: `<ваш_профиль>`
-- Репозиторий: `<ссылка_на_репозиторий>`
+- Профиль GitHub: https://github.com/Keivanyaroslav
+- Репозиторий: https://github.com/Keivanyaroslav/vk-bot-pm-dashboard
