@@ -363,7 +363,7 @@ def register(bot: Bot) -> None:
     # Команды
     bot.on.message(CommandRule("start"))(cmd_start)
     bot.on.message(CommandRule("new"))(cmd_new)
-    bot.on.message(CommandRule("status"))(cmd_status)
+    bot.on.message(CommandRule(("status", 2)))(cmd_status)
     bot.on.message(CommandRule("dashboard"))(cmd_dashboard)
     bot.on.message(CommandRule("link"))(cmd_link)
     bot.on.message(CommandRule("my"))(cmd_my)
